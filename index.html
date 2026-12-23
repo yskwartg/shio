@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Витрина</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --bg: var(--tg-theme-bg-color, #fff); --text: var(--tg-theme-text-color, #111);
+          --card: var(--tg-theme-secondary-bg-color, #f1f1f4); --hint: var(--tg-theme-hint-color, #777);
+          --btn: var(--tg-theme-button-color, #6c5ce7); --btn-text: var(--tg-theme-button-text-color, #fff); }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
+  .filters { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  select { width: 100%; padding: 10px 6px; border: 0; border-radius: 10px; background: var(--card); color: var(--text); font: inherit; }
+  .card { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; margin-bottom: 8px; border-radius: 14px; background: var(--card); }
+  .name { font-weight: 600; }
+  .info { color: var(--hint); font-size: 13px; }
+  button { border: 0; border-radius: 10px; padding: 10px 14px; background: var(--btn); color: var(--btn-text); font: inherit; white-space: nowrap; }
+  #empty { color: var(--hint); text-align: center; margin-top: 32px; }
+</style>
+</head>
+<body>
+<div class="filters">
+  <select id="category" aria-label="Что"></select>
+  <select id="size" aria-label="Размер"></select>
+  <select id="color" aria-label="Цвет"></select>
+</div>
+<div id="list"></div>
+<div id="empty" hidden>Таких вещей сейчас нет</div>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+// Остатки приходят от бота в адресе: ?d=...  Без них показываем пример.
+const SAMPLE = [[1,"худи","Худи Basic","черный","M",1200,3],[3,"худи","Худи Basic","серый","L",1200,2],
+                [8,"куртка","Пуховик Winter","черный","L",3200,1]];
+function load() {
+  const d = new URLSearchParams(location.search).get("d");
+  if (!d) return SAMPLE;
+  const bytes = Uint8Array.from(atob(d.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const items = load().map(([id, category, name, color, size, price, qty]) =>
+  ({ id, category, name, color, size, price, qty }));
+
+const filters = { category: "Всё", size: "Размер", color: "Цвет" };
+for (const [key, label] of Object.entries(filters)) {
+  const select = document.getElementById(key);
+  select.add(new Option(label, ""));
+  [...new Set(items.map(i => i[key]))].forEach(v => select.add(new Option(v, v)));
+  select.onchange = render;
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  node.className = cls;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function render() {
+  const found = items.filter(i => Object.keys(filters).every(k => {
+    const v = document.getElementById(k).value;
+    return !v || i[k] === v;
+  }));
+  const list = document.getElementById("list");
+  list.replaceChildren(...found.map(i => {
+    const card = el("div", "card"), text = el("div", "");
+    text.append(el("div", "name", i.name),
+                el("div", "info", `${i.color}, ${i.size}, в наличии ${i.qty}`),
+                el("div", "", `${i.price} грн`));
+    const button = el("button", "", "Заказать");
+    button.onclick = () => tg && tg.sendData(String(i.id));
+    card.append(text, button);
+    return card;
+  }));
+  document.getElementById("empty").hidden = found.length > 0;
+}
+render();
+</script>
+</body>
+</html>
