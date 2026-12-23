@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Витрина</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.1.0/dist/model-viewer.min.js"></script>
+<style>
+  :root { --bg:#0e0d14; --card:#1a1826; --text:#f4f2ff; --hint:#9a95b5; --accent:#8b6cff; --accent2:#ff6cab; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--text); font:15px/1.35 system-ui,sans-serif; min-height:100vh; }
+  h1 { margin:0 0 14px; font-size:30px; letter-spacing:-.5px; width:max-content;
+       background:linear-gradient(90deg,var(--accent),var(--accent2),var(--accent)); background-size:200% 100%;
+       -webkit-background-clip:text; background-clip:text; color:transparent; animation:shine 4s linear infinite; }
+  .chips { display:flex; gap:8px; overflow-x:auto; padding-bottom:10px; scrollbar-width:none; }
+  .chip { border:0; border-radius:20px; padding:9px 16px; background:var(--card); color:var(--hint); font:inherit; white-space:nowrap; text-transform:capitalize; transition:.25s; }
+  .chip.on { background:linear-gradient(90deg,var(--accent),var(--accent2)); color:#fff; transform:scale(1.06); }
+  .selects { display:flex; gap:8px; margin-bottom:14px; }
+  select { flex:1; padding:10px; border:0; border-radius:12px; background:var(--card); color:var(--text); font:inherit; }
+  #list { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .card { background:var(--card); border-radius:20px; padding:10px; animation:pop .5s cubic-bezier(.2,1.4,.4,1) both; transition:transform .2s; }
+  .card:active { transform:scale(.94); }
+  .stage { position:relative; height:140px; border-radius:14px; overflow:hidden;
+           background:radial-gradient(circle at 50% 60%, #4a3a8f, #1f1b33 70%); }
+  .stage model-viewer { width:100%; height:100%; --progress-bar-color:var(--accent2); background:transparent; }
+  .emoji { position:absolute; inset:0; display:grid; place-items:center; font-size:64px; animation:float 3s ease-in-out infinite; pointer-events:none; }
+  .name { font-weight:600; margin-top:8px; }
+  .info { color:var(--hint); font-size:12px; }
+  .price { font-weight:700; font-size:17px; margin-top:4px; }
+  #empty { text-align:center; color:var(--hint); margin-top:40px; }
+  #sheet { position:fixed; inset:0; display:flex; flex-direction:column; padding:16px; background:var(--bg);
+           opacity:0; visibility:hidden; transform:scale(.6); transition:.35s cubic-bezier(.2,1.2,.4,1); }
+  #sheet.open { opacity:1; visibility:visible; transform:scale(1); }
+  #big { flex:1; min-height:0; }
+  #big .emoji { font-size:150px; }
+  #close { align-self:flex-end; border:0; border-radius:50%; width:38px; height:38px; background:var(--card); color:var(--text); font-size:20px; }
+  #buy { border:0; border-radius:16px; padding:16px; margin-top:14px; font:600 17px system-ui; color:#fff;
+         background:linear-gradient(90deg,var(--accent),var(--accent2)); animation:pulse 1.8s ease-in-out infinite; }
+  #details .name { font-size:22px; } #details .info { font-size:14px; } #details .price { font-size:24px; }
+  body { padding-bottom:90px; }
+  #bar { position:fixed; left:16px; right:16px; bottom:16px; z-index:1; }
+  #sheet, #cart { z-index:2; }
+  #bar, #order { border:0; border-radius:16px; padding:16px; font:600 17px system-ui; color:#fff;
+         background:linear-gradient(90deg,var(--accent),var(--accent2)); animation:pop .4s both; }
+  #cart { position:fixed; inset:0; display:flex; flex-direction:column; padding:16px; background:var(--bg);
+          transform:translateY(100%); visibility:hidden; transition:.35s; }
+  #cart.open { transform:none; visibility:visible; }
+  #rows { flex:1; overflow:auto; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--card); border-radius:14px; padding:12px; margin-bottom:8px; }
+  .row .name { margin:0; }
+  .x { border:0; background:none; color:var(--hint); font-size:22px; }
+  .card.in { outline:2px solid var(--accent2); }
+  #closeCart { align-self:flex-end; border:0; border-radius:50%; width:38px; height:38px; background:var(--card); color:var(--text); font-size:20px; margin-bottom:10px; }
+  @keyframes pop { from { opacity:0; transform:translateY(24px) scale(.8); } }
+  @keyframes float { 50% { transform:translateY(-8px) scale(1.08); } }
+  @keyframes pulse { 50% { transform:scale(1.03); } }
+  @keyframes shine { to { background-position:200% 0; } }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<h1>Витрина</h1>
+<div class="chips" id="chips"></div>
+<div class="selects">
+  <select id="size" aria-label="Размер"></select>
+  <select id="color" aria-label="Цвет"></select>
+</div>
+<div id="list"></div>
+<div id="empty" hidden>Таких вещей сейчас нет</div>
+
+<div id="sheet">
+  <button id="close" aria-label="Закрыть">×</button>
+  <div class="stage" id="big"></div>
+  <div id="details"></div>
+  <button id="buy">В корзину</button>
+</div>
+
+<button id="bar" hidden></button>
+<div id="cart">
+  <button id="closeCart" aria-label="Закрыть корзину">×</button>
+  <div id="rows"></div>
+  <button id="order">Оформить заказ</button>
+</div>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+// Имена файлов моделей. Положите .glb рядом с index.html.
+const MODELS = { "худи":["hoodie.glb","🧥"], "футболка":["tshirt.glb","👕"], "джинсы":["jeans.glb","👖"],
+                 "куртка":["jacket.glb","🧥"], "кроссовки":["sneakers.glb","👟"] };
+
+const SAMPLE = [[1,"худи","Худи Basic","черный","M",1200,3],[3,"худи","Худи Basic","серый","L",1200,2],
+  [5,"футболка","Футболка Classic","белый","M",500,5],[7,"джинсы","Джинсы Straight","синий","M",1500,2],
+  [8,"куртка","Пуховик Winter","черный","L",3200,1],[9,"кроссовки","Кроссовки Run","белый","42",2400,2]];
+function load() {
+  const d = new URLSearchParams(location.search).get("d");
+  if (!d) return SAMPLE;
+  const bytes = Uint8Array.from(atob(d.replace(/-/g,"+").replace(/_/g,"/")), c => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const items = load().map(([id,category,name,color,size,price,qty]) => ({id,category,name,color,size,price,qty}));
+const $ = id => document.getElementById(id);
+const haptic = () => tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred("light");
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag); n.className = cls || ""; if (text) n.textContent = text; return n;
+}
+// Значок виден, пока модель не загрузилась (или если файла нет)
+function model(category, big) {
+  const [file, icon] = MODELS[category] || ["", "🛍️"];
+  const emoji = el("div", "emoji", icon), viewer = document.createElement("model-viewer");
+  viewer.setAttribute("alt", category);
+  viewer.setAttribute("auto-rotate", "");
+  viewer.setAttribute("auto-rotate-delay", "0");
+  viewer.setAttribute("rotation-per-second", "30deg");
+  viewer.setAttribute("interaction-prompt", "none");
+  if (big) { viewer.setAttribute("camera-controls", ""); viewer.setAttribute("shadow-intensity", "1"); }
+  else viewer.style.pointerEvents = "none";
+  viewer.addEventListener("load", () => emoji.remove());
+  if (file) viewer.setAttribute("src", file);
+  return [viewer, emoji];
+}
+function text(i) {
+  return [el("div","name",i.name), el("div","info",`${i.color}, ${i.size}, в наличии ${i.qty}`), el("div","price",`${i.price} грн`)];
+}
+
+let category = "", current = null;
+["", ...new Set(items.map(i => i.category))].forEach(c => {
+  const b = el("button", "chip" + (c ? "" : " on"), c || "всё");
+  b.onclick = () => {
+    category = c; haptic();
+    [...$("chips").children].forEach(x => x.classList.toggle("on", x === b));
+    render();
+  };
+  $("chips").append(b);
+});
+for (const [key, label] of [["size","Размер"],["color","Цвет"]]) {
+  $(key).add(new Option(label, ""));
+  [...new Set(items.map(i => i[key]))].forEach(v => $(key).add(new Option(v, v)));
+  $(key).onchange = render;
+}
+
+function open(i) {
+  current = i; haptic();
+  $("big").replaceChildren(...model(i.category, true));
+  $("details").replaceChildren(...text(i));
+  $("buy").textContent = cart.has(i.id) ? "Убрать из корзины" : "В корзину";
+  $("sheet").classList.add("open");
+}
+
+const cart = new Set();
+function drawCart() {
+  const chosen = items.filter(i => cart.has(i.id));
+  const total = chosen.reduce((sum, i) => sum + i.price, 0);
+  $("bar").hidden = !chosen.length;
+  $("bar").textContent = `Корзина: ${chosen.length} · ${total} грн`;
+  $("rows").replaceChildren(...chosen.map(i => {
+    const row = el("div","row"), info = el("div",""), x = el("button","x","×");
+    info.append(el("div","name",i.name), el("div","info",`${i.color}, ${i.size}, ${i.price} грн`));
+    x.setAttribute("aria-label","Убрать");
+    x.onclick = () => { cart.delete(i.id); drawCart(); render(); };
+    row.append(info, x);
+    return row;
+  }));
+  if (!chosen.length) $("cart").classList.remove("open");
+}
+$("bar").onclick = () => { haptic(); $("cart").classList.add("open"); };
+$("closeCart").onclick = () => $("cart").classList.remove("open");
+$("order").onclick = () => tg && tg.sendData([...cart].join(","));
+$("close").onclick = () => $("sheet").classList.remove("open");
+$("buy").onclick = () => {
+  if (cart.has(current.id)) cart.delete(current.id);
+  else if (cart.size < 10) cart.add(current.id);
+  haptic(); drawCart(); render();
+  $("sheet").classList.remove("open");
+};
+
+function render() {
+  const found = items.filter(i => (!category || i.category === category)
+    && (!$("size").value || i.size === $("size").value) && (!$("color").value || i.color === $("color").value));
+  $("list").replaceChildren(...found.map((i, n) => {
+    const card = el("div", cart.has(i.id) ? "card in" : "card"), stage = el("div","stage");
+    card.style.animationDelay = n * 70 + "ms";
+    stage.append(...model(i.category, false));
+    card.append(stage, ...text(i));
+    card.onclick = () => open(i);
+    return card;
+  }));
+  $("empty").hidden = found.length > 0;
+}
+render();
+</script>
+</body>
+</html>
